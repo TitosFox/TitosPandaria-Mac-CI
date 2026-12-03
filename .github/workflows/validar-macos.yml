@@ -1,0 +1,40 @@
+name: M06 - Validacion macOS Apple Silicon
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Compilar app y probar instalador ficticio
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          /bin/bash ci-macos.sh 2>&1 | tee evidence/M06-build.txt
+      - name: Rosetta y Wine (sin juego)
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            if ! /usr/bin/arch -x86_64 /usr/bin/true; then
+              sudo /usr/sbin/softwareupdate --install-rosetta --agree-to-license
+            fi
+            /usr/bin/arch -x86_64 /usr/bin/true
+            echo ROSETTA_OK
+            /bin/bash Source/runtime-mac.sh install
+            /bin/bash Source/runtime-mac.sh smoke
+          } 2>&1 | tee evidence/M06-runtime.txt
+      - name: Guardar evidencia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: M06-informes-no-distribuible
+          path: evidence/*.txt
+          if-no-files-found: warn
+          retention-days: 7

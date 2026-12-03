@@ -1,0 +1,2 @@
+# M06 — Validacion tecnica macOS
+Solo fuentes del lanzador. No contiene archivos del juego, manifiesto real, URL de descarga ni configuracion del servidor. GitHub Actions se ejecuta manualmente en macos-26 ARM64. Prueba compilacion, firma ad hoc, creacion y verificacion de DMG ficticio, instalacion local ficticia, Rosetta y Wine/prefix. No prueba GUI interactiva, GPU, HTTPS del juego ni login. No distribuir el DMG de prueba. Los informes se conservan siete dias.
