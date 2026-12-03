@@ -1,0 +1,40 @@
+name: M07 - Lanzador Mac distribucion local
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validar y compilar candidato
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $(uname -m) == arm64 ]]
+          mkdir -p evidence dist
+          for f in M07/*.sh; do /bin/bash -n "$f"; done
+          /bin/bash M07/test-local.sh | tee evidence/M07-local.txt
+          cp Source/runtime-mac.sh M07/runtime-mac.sh
+          /bin/bash M07/build-app-mac.sh "$RUNNER_TEMP/m07-build"
+          APP="$RUNNER_TEMP/m07-build/TitosPandaria HD.app"
+          /usr/bin/codesign --verify --strict --verbose=2 "$APP"
+          [[ $(/bin/bash "$APP/Contents/Resources/launcher-mac.sh" status) == GAME_REQUIRED ]]
+          mkdir "$RUNNER_TEMP/m07-dmg"
+          mv "$APP" "$RUNNER_TEMP/m07-dmg/"
+          ln -s /Applications "$RUNNER_TEMP/m07-dmg/Applications"
+          /usr/bin/hdiutil create -quiet -volname 'TitosPandaria HD' -srcfolder "$RUNNER_TEMP/m07-dmg" -format UDZO "dist/TitosPandaria HD.dmg"
+          /usr/bin/hdiutil verify "dist/TitosPandaria HD.dmg"
+          (cd dist && shasum -a 256 'TitosPandaria HD.dmg' > SHA256.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M07-lanzador-Mac-candidato
+          path: |
+            dist/*
+            evidence/*
+          if-no-files-found: error
+          retention-days: 7
