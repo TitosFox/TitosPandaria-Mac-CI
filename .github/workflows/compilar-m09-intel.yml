@@ -1,0 +1,57 @@
+name: M09 - Lanzador Mac Intel
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Compilar y comprobar candidato Intel
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $(uname -m) == x86_64 ]]
+          mkdir -p evidence dist
+          sw_vers | tee evidence/M09-build.txt
+          uname -m | tee -a evidence/M09-build.txt
+          for f in M09-Intel/*.sh; do /bin/bash -n "$f"; done
+          /bin/bash M09-Intel/test-local.sh | tee -a evidence/M09-build.txt
+          /bin/bash M09-Intel/build-app-mac.sh "$RUNNER_TEMP/m09-build" | tee -a evidence/M09-build.txt
+          APP="$RUNNER_TEMP/m09-build/TitosPandaria HD Intel.app"
+          /usr/bin/codesign --verify --strict --verbose=2 "$APP"
+          EXE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
+          BIN="$APP/Contents/MacOS/$EXE"
+          /usr/bin/lipo -verify_arch x86_64 "$BIN"
+          /usr/bin/otool -arch x86_64 -l "$BIN" > evidence/M09-applet-loadcommands.txt
+          MIN=$(awk '/cmd LC_BUILD_VERSION/{a=1; next} a && $1=="minos"{print $2; a=0} /cmd LC_VERSION_MIN_MACOSX/{b=1; next} b && $1=="version"{print $2; b=0}' evidence/M09-applet-loadcommands.txt)
+          echo "Applet minimum macOS: $MIN" | tee -a evidence/M09-build.txt
+          python3 -c 'import sys; v=sys.argv[1].split(); assert len(v)==1 and tuple(map(int,v[0].split("."))) <= (12,3,0), v' "$MIN"
+          [[ $(/bin/bash "$APP/Contents/Resources/launcher-mac.sh" status) == GAME_REQUIRED ]]
+          mkdir "$RUNNER_TEMP/m09-dmg"
+          mv "$APP" "$RUNNER_TEMP/m09-dmg/"
+          ln -s /Applications "$RUNNER_TEMP/m09-dmg/Applications"
+          /usr/bin/hdiutil create -quiet -volname 'TitosPandaria HD Intel' -srcfolder "$RUNNER_TEMP/m09-dmg" -format UDZO "dist/TitosPandaria HD Intel.dmg"
+          /usr/bin/hdiutil verify "dist/TitosPandaria HD Intel.dmg"
+          (cd dist && shasum -a 256 'TitosPandaria HD Intel.dmg' > SHA256.txt)
+          echo INTEL_BUILD_OK | tee -a evidence/M09-build.txt
+      - name: Wine Intel y prefix
+        shell: bash
+        run: |
+          set -euo pipefail
+          /bin/bash M09-Intel/runtime-mac.sh install 2>&1 | tee evidence/M09-runtime.txt
+          /bin/bash M09-Intel/runtime-mac.sh smoke 2>&1 | tee -a evidence/M09-runtime.txt
+          echo INTEL_RUNTIME_OK | tee -a evidence/M09-runtime.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: M09-lanzador-Intel-candidato
+          path: |
+            dist/*
+            evidence/*
+          if-no-files-found: error
+          retention-days: 7
