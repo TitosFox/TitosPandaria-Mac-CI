@@ -2,7 +2,7 @@ on run
     try
         set workerPath to POSIX path of (path to resource "launcher-mac.sh")
         set commandBase to "/bin/bash " & quoted form of workerPath
-        set choice to choose from list {"Jugar", "Ver progreso", "Generar diagnostico", "Salir"} with title "TitosPandaria HD" with prompt "Intel Edition" default items {"Jugar"} OK button name "Continuar" cancel button name "Salir"
+        set choice to choose from list {"Jugar", "Cambiar carpeta del juego", "Ver progreso", "Generar diagnostico", "Salir"} with title "TitosPandaria HD" with prompt "Intel Edition" default items {"Jugar"} OK button name "Continuar" cancel button name "Salir"
         if choice is false then return
         if item 1 of choice is "Salir" then return
         if item 1 of choice is "Ver progreso" then
@@ -14,12 +14,12 @@ on run
         else
             set statusText to do shell script commandBase & " status"
             set gameArg to ""
-            if statusText is not "GAME_PRESENT" then
-                display dialog "Selecciona la carpeta Juego que viene junto al instalador. Se comprobara su integridad sin copiarla. Conserva esa carpeta para jugar." with title "TitosPandaria HD" buttons {"Cancelar", "Seleccionar"} default button "Seleccionar" cancel button "Cancelar"
-                set gameFolder to choose folder with prompt "Selecciona la carpeta Juego de TitosPandaria HD"
+            if statusText is not "GAME_PRESENT" or item 1 of choice is "Cambiar carpeta del juego" then
+                display dialog "Selecciona la carpeta del juego que ya tienes descargado, donde estan Wow-64.exe y Data. No se copiara ni descargara el juego." with title "TitosPandaria HD" buttons {"Cancelar", "Seleccionar"} default button "Seleccionar" cancel button "Cancelar"
+                set gameFolder to choose folder with prompt "Selecciona la carpeta de TitosPandaria HD"
                 set gameArg to " " & quoted form of (POSIX path of gameFolder)
             end if
-            display dialog "Se va a abrir el juego. La primera vez puede necesitar comprobar los archivos y preparar Wine. No abras otra copia mientras se prepara." with title "TitosPandaria HD" buttons {"Cancelar", "Jugar"} default button "Jugar" cancel button "Cancelar"
+            display dialog "Se va a abrir el juego. La primera vez descargara Wine si hace falta (unos 228 MB). No se descargara el juego. No abras otra copia mientras se prepara." with title "TitosPandaria HD" buttons {"Cancelar", "Jugar"} default button "Jugar" cancel button "Cancelar"
             do shell script "/usr/bin/nohup " & commandBase & " play" & gameArg & " </dev/null >/dev/null 2>&1 &"
         end if
     on error errText number errNumber

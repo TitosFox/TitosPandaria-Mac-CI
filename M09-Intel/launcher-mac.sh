@@ -1,5 +1,5 @@
 #!/bin/bash
-# M07: local distribution, no game download or duplicate.
+# M09.4: existing local game, no manifest or game download.
 set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -8,7 +8,6 @@ BASE="$HOME/Library/Application Support/TitosPandaria HD Intel"
 PREFIX="$BASE/Prefix-11.20"
 GAME=""
 GAMEPATH="$BASE/game-location.txt"
-MANIFEST_SHA=7c5ee6afe8dd3cee0e98f1a5733a8645f5e5f4825f8152f7b8d0f72ade5abf7a
 if [[ -f "$GAMEPATH" && ! -L "$GAMEPATH" ]]; then GAME=$(cat "$GAMEPATH"); fi
 WINE="$BASE/Runtime/11.20/Wine Staging.app/Contents/Resources/wine/bin/wine"
 RUNTIME="$HERE/runtime-mac.sh"
@@ -19,7 +18,7 @@ MODE=${1:-status}
 [[ $(uname -m) == x86_64 && $(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || true) != 1 ]] || { echo 'Mac Intel requerido'; exit 2; }
 [[ $(id -u) != 0 ]] || { echo 'No ejecutar como root'; exit 2; }
 mkdir -p "$BASE/Logs" "$BASE/Diagnostics"
-game_present() { [[ -n "$GAME" && -d "$GAME" && -w "$GAME" && -f "$GAME/Wow-64.exe" && -f "$GAME/WTF/Config.wtf" && -d "$GAME/Data" ]]; }
+game_present() { [[ -n "$GAME" ]] && /bin/bash "$HERE/verify-local.sh" "$GAME" "$EXE_SHA" >/dev/null 2>&1; }
 dialog() {
   /usr/bin/osascript - "$1" <<'APPLESCRIPT'
 on run argv
@@ -41,7 +40,7 @@ case "$MODE" in
   diagnose)
     REPORT=$(mktemp "$BASE/Diagnostics/Diagnostico-XXXXXXXX")
     {
-      echo 'TitosPandaria HD | M09 Intel | diagnostico sin cuentas'
+      echo 'TitosPandaria HD | M09.4 Local Intel | diagnostico sin cuentas'
       printf 'macOS: %s\n' "$(sw_vers -productVersion)"
       printf 'Arquitectura: %s\n' "$(uname -m)"
       printf 'RAM (bytes): %s\n' "$(sysctl -n hw.memsize)"
@@ -82,13 +81,21 @@ trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 stage CLIENT_CHECK
-if ! game_present; then
+if [[ -n ${2:-} ]] || ! game_present; then
   GAME=${2:-}
   [[ "$GAME" == /* && "$GAME" != *$'\n'* && "$GAME" != *$'\r'* && -d "$GAME" && -w "$GAME" ]] || exit 30
   GAME=$(cd "$GAME" && pwd -P)
   stage CLIENT_VERIFY
-  notify 'Comprobando los archivos del juego. No cierres el Mac.'
-  /usr/bin/caffeinate -i /bin/bash "$HERE/verify-local.sh" "$GAME" "$MANIFEST_SHA" 772
+  notify 'Comprobando la carpeta del juego.'
+  if /bin/bash "$HERE/verify-local.sh" "$GAME" "$EXE_SHA"; then :; else
+    verify_rc=$?
+    case "$verify_rc" in
+      48) dialog 'El Wow-64.exe no coincide con el cliente TitosPandaria 5.4.8 esperado. Contacta con el responsable.' || true;;
+      43) dialog 'Falta la configuracion del servidor en la carpeta del juego.' || true;;
+      *) dialog 'Selecciona la carpeta que contiene Wow-64.exe y Data completos.' || true;;
+    esac
+    exit "$verify_rc"
+  fi
   tmp=$(mktemp "$BASE/.location.XXXXXXXX")
   printf '%s\n' "$GAME" > "$tmp"
   mv -f "$tmp" "$GAMEPATH"
